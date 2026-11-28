@@ -27,7 +27,7 @@ jobs:
 
       - name: Zbuduj wersję przeglądarkową gry
         env:
-          PUBLIC_URL: /sushi-conveyor
+          PUBLIC_URL: /sushi-conveyor/play
         run: |
           npm install
           npm run build
@@ -61,6 +61,8 @@ jobs:
           set ssl:verify-certificate yes
           set net:max-retries 2
           open --env-password -p 21 -u "$user" "$host"
+          mkdir -p play
+          cd play
           mirror --reverse --exclude-glob index.html build/ ./
           put build/index.html -o index.html
           bye
