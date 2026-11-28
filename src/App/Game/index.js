@@ -1,6 +1,7 @@
 import {
   createElement,
   Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,8 +13,10 @@ import Feeder from "./Feeder";
 import GameHud from "./GameHud";
 import GameOver from "./GameOver";
 import watchAndroidRewardAd from "./GameOver/watchAndroidRewardAd";
+import watchRoundAd from "./GameOver/watchRoundAd";
 import { FeederCounter, GameLayout } from "./Layout/styled";
 import MainBelt from "./MainBelt";
+import MoreGames from "./MoreGames";
 import PlateDelivery from "./PlateDelivery";
 import Tutorial from "./Tutorial";
 import useTutorial from "./Tutorial/useTutorial";
@@ -30,19 +33,45 @@ import { hammerCost } from "./useGameState/gameReducer";
 
 const testAdsEnabled = process.env.NODE_ENV === "development";
 const bonusCoins = 100;
+const leaderboardKey = "sushi-conveyor.local-leaderboard";
+
+function readLeaderboard() {
+  try {
+    const scores = JSON.parse(window.localStorage.getItem(leaderboardKey));
+
+    return Array.isArray(scores)
+      ? scores
+          .filter((score) => Number.isSafeInteger(score) && score > 0)
+          .sort((first, second) => second - first)
+          .slice(0, 5)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function menuButton(label, onClick) {
+  return createElement(
+    PauseMenuButton,
+    { key: label, type: "button", onClick },
+    label,
+  );
+}
 
 export default function Game() {
   const gameRef = useRef(null);
   const pauseDialogRef = useRef(null);
   const rewardAdInProgress = useRef(false);
+  const rewardMessageTimer = useRef(null);
 
   const [hammerRound, setHammerRound] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [confirmMenuRestart, setConfirmMenuRestart] = useState(false);
+  const [menuPage, setMenuPage] = useState(null);
   const [rewardAdBusy, setRewardAdBusy] = useState(false);
   const [rewardAdMessage, setRewardAdMessage] = useState("");
+  const [leaderboard, setLeaderboard] = useState(readLeaderboard);
 
-  const paused = hammerRound !== null || menuOpen;
+  const menuOpen = menuPage !== null;
+  const paused = hammerRound !== null || menuOpen || rewardAdBusy;
 
   const {
     round,
@@ -58,6 +87,9 @@ export default function Game() {
     servedCustomers,
     totalCustomers,
     gameOver,
+    roundAdPending,
+    speedBoostSeconds,
+    activateSpeedBoost,
     finishDelivery,
     loadFromFeeder,
     useHammerOnSlot: applyHammerToSlot,
@@ -65,21 +97,24 @@ export default function Game() {
     continueAfterReward,
     rewardCoins,
     restartRound,
-  } = useGameState(paused);
+  } = useGameState(paused, watchRoundAd);
 
-  useGameAnimationPause(gameRef, paused);
+  const animationsPaused = paused || roundAdPending;
+  useGameAnimationPause(gameRef, animationsPaused);
 
   useLayoutEffect(() => {
     const dialog = pauseDialogRef.current;
 
     if (menuOpen && !dialog.open) {
       dialog.showModal();
-    }
-
-    if (!menuOpen && dialog.open) {
+    } else if (!menuOpen && dialog.open) {
       dialog.close();
     }
   }, [menuOpen]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(rewardMessageTimer.current);
+  }, []);
 
   const bestScore = useBestScore(score);
   const hintedFeederIndex = useTutorial({ belt, deliveries, feeders, orders });
@@ -88,50 +123,55 @@ export default function Game() {
   const showFeederHint =
     !gameOver && loadingQueue.length === 0 && hintedFeederIndex !== -1;
 
+  function showRewardMessage(message, durationMs) {
+    window.clearTimeout(rewardMessageTimer.current);
+    setRewardAdMessage(message);
+
+    if (durationMs) {
+      rewardMessageTimer.current = window.setTimeout(() => {
+        setRewardAdMessage("");
+      }, durationMs);
+    }
+  }
+
   async function handleRewardCoins() {
-    if (rewardAdInProgress.current) {
+    if (rewardAdInProgress.current || roundAdPending) {
       return;
     }
 
     if (Capacitor.getPlatform() !== "android") {
-      setRewardAdMessage("Video rewards are available in the Android app.");
+      showRewardMessage(
+        "Video rewards are available in the Android app.",
+        3000,
+      );
       return;
     }
 
     rewardAdInProgress.current = true;
     setRewardAdBusy(true);
-    setRewardAdMessage("Loading ad…");
+    showRewardMessage("Loading ad…");
 
     try {
       const earnedReward = await watchAndroidRewardAd();
 
       if (earnedReward) {
         rewardCoins(bonusCoins);
-        setRewardAdMessage(`+${bonusCoins} coins added to your wallet.`);
+        showRewardMessage(`+${bonusCoins} coins added to your wallet.`, 2000);
       } else {
-        setRewardAdMessage("Ad closed before the reward.");
+        showRewardMessage("Ad closed before the reward.", 3000);
       }
     } catch (error) {
       console.error("Rewarded coin boost failed:", error);
 
       const code = error?.code;
-      setRewardAdMessage(
+      showRewardMessage(
         code == null ? "Ad unavailable." : `Ad unavailable (code ${code}).`,
+        3000,
       );
     } finally {
       rewardAdInProgress.current = false;
       setRewardAdBusy(false);
     }
-  }
-
-  function openPauseMenu() {
-    setConfirmMenuRestart(false);
-    setMenuOpen(true);
-  }
-
-  function closePauseMenu() {
-    setConfirmMenuRestart(false);
-    setMenuOpen(false);
   }
 
   function toggleHammer() {
@@ -158,11 +198,86 @@ export default function Game() {
   }
 
   function handleRestart() {
-    closePauseMenu();
+    if (score > 0) {
+      const scores = [...leaderboard, score]
+        .sort((first, second) => second - first)
+        .slice(0, 5);
+
+      setLeaderboard(scores);
+
+      try {
+        window.localStorage.setItem(leaderboardKey, JSON.stringify(scores));
+      } catch {
+        // Keep the scores available in memory if storage is unavailable.
+      }
+    }
+
+    setMenuPage(null);
     setHammerRound(null);
-    setRewardAdMessage("");
+    showRewardMessage("");
     restartRound();
   }
+
+  function renderMenu() {
+    switch (menuPage) {
+      case "restart":
+        return {
+          title: "Start a new game?",
+          content: [
+            menuButton("Back", () => setMenuPage("main")),
+            menuButton("Start new game", handleRestart),
+          ],
+        };
+
+      case "games":
+        return {
+          title: "More games",
+          content: [
+            createElement(MoreGames, { key: "more-games" }),
+            menuButton("Back", () => setMenuPage("main")),
+          ],
+        };
+
+      case "leaderboard":
+        return {
+          title: "Local leaderboard",
+          content: [
+            createElement(
+              "p",
+              { key: "current", style: { margin: 0, textAlign: "center" } },
+              `Current run: ${score}`,
+            ),
+            leaderboard.length > 0
+              ? createElement(
+                  "ol",
+                  { key: "scores", style: { margin: "0.5rem 0" } },
+                  leaderboard.map((savedScore, index) =>
+                    createElement("li", { key: index }, savedScore),
+                  ),
+                )
+              : createElement(
+                  "p",
+                  { key: "empty", style: { margin: 0, textAlign: "center" } },
+                  "Your score is saved when you start a new game.",
+                ),
+            menuButton("Back", () => setMenuPage("main")),
+          ],
+        };
+
+      default:
+        return {
+          title: "Game paused",
+          content: [
+            menuButton("Continue", () => setMenuPage(null)),
+            menuButton("Play again", () => setMenuPage("restart")),
+            menuButton("More games", () => setMenuPage("games")),
+            menuButton("Leaderboard", () => setMenuPage("leaderboard")),
+          ],
+        };
+    }
+  }
+
+  const menu = renderMenu();
 
   return createElement(
     Fragment,
@@ -171,7 +286,7 @@ export default function Game() {
       GameLayout,
       {
         ref: gameRef,
-        inert: gameOver ? true : undefined,
+        inert: gameOver || roundAdPending ? true : undefined,
         "aria-label": "Sushi Conveyor",
         "data-sushi-game": true,
       },
@@ -182,10 +297,13 @@ export default function Game() {
         runCoins: score,
         hammerActive,
         onHammerToggle: toggleHammer,
+        onSpeedBoost: activateSpeedBoost,
+        speedBoostSeconds,
+        speedBoostBlocked: paused,
         onRewardCoins: handleRewardCoins,
         rewardAdBusy,
         rewardAdMessage,
-        onOpenMenu: openPauseMenu,
+        onOpenMenu: () => setMenuPage("main"),
         menuOpen,
       }),
       createElement(
@@ -241,7 +359,7 @@ export default function Game() {
                 cornerSlot,
                 moveMs,
                 travelMs,
-                paused,
+                paused: animationsPaused,
                 onArrive: finishDelivery,
               }),
           ),
@@ -254,34 +372,11 @@ export default function Game() {
         "aria-labelledby": "game-pause-title",
         onCancel: (event) => {
           event.preventDefault();
-          closePauseMenu();
+          setMenuPage(menuPage === "main" ? null : "main");
         },
       },
-      createElement(
-        PauseMenuTitle,
-        { id: "game-pause-title" },
-        confirmMenuRestart ? "Start a new game?" : "Game paused",
-      ),
-      createElement(
-        PauseMenuButton,
-        {
-          type: "button",
-          onClick: confirmMenuRestart
-            ? () => setConfirmMenuRestart(false)
-            : closePauseMenu,
-        },
-        confirmMenuRestart ? "Back" : "Continue",
-      ),
-      createElement(
-        PauseMenuButton,
-        {
-          type: "button",
-          onClick: confirmMenuRestart
-            ? handleRestart
-            : () => setConfirmMenuRestart(true),
-        },
-        confirmMenuRestart ? "Start new game" : "Play again",
-      ),
+      createElement(PauseMenuTitle, { id: "game-pause-title" }, menu.title),
+      menu.content,
     ),
     gameOver
       ? createElement(GameOver, {

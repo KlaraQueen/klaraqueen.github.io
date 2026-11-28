@@ -4,7 +4,9 @@ import recoverBelt from "../recoverBelt";
 import returnPlatesToFeeders from "../returnPlatesToFeeders";
 
 export const hammerCost = 100;
+export const speedBoostCost = 10;
 
+const speedBoostDurationMs = 10_000;
 const loadingSlot = 15;
 const loadingQueueCapacity = 2;
 
@@ -19,6 +21,7 @@ export default function gameReducer(state, action) {
       ...initialLoadingState,
       coins: state.coins,
       score: 0,
+      speedBoostUntil: 0,
     };
   }
 
@@ -47,6 +50,24 @@ export default function gameReducer(state, action) {
 
     case "deliveryArrived":
       return completeDelivery(state, action.deliveryId, action.now);
+
+    case "startSpeedBoost":
+      if (state.coins < speedBoostCost || state.speedBoostUntil > action.now) {
+        return state;
+      }
+
+      return {
+        ...state,
+        coins: state.coins - speedBoostCost,
+        speedBoostUntil: action.now + speedBoostDurationMs,
+      };
+
+    case "endSpeedBoost":
+      if (!state.speedBoostUntil || state.speedBoostUntil > action.now) {
+        return state;
+      }
+
+      return { ...state, speedBoostUntil: 0 };
 
     case "load": {
       const { feederIndex } = action;
@@ -92,6 +113,7 @@ export default function gameReducer(state, action) {
         ...initialLoadingState,
         coins: state.coins,
         score: state.score,
+        speedBoostUntil: state.speedBoostUntil ?? 0,
       };
 
     default:
