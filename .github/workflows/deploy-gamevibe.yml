@@ -41,13 +41,26 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USER }}
           LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
+          host=$(printf '%s' "$FTP_HOST" | tr -d '\r\n')
+          user=$(printf '%s' "$FTP_USER" | tr -d '\r\n')
+
+          if [[ ! "$host" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+            echo "FTP_HOST musi zawierać samą nazwę serwera, np. h79.seohost.pl"
+            exit 1
+          fi
+
+          if [[ ! "$user" =~ ^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$ ]]; then
+            echo "FTP_USER musi zawierać tylko pełny login konta FTP"
+            exit 1
+          fi
+
           lftp <<LFTP
           set cmd:fail-exit yes
           set ftp:ssl-force yes
           set ftp:ssl-protect-data yes
           set ssl:verify-certificate yes
           set net:max-retries 2
-          open --env-password -u "$FTP_USER" -p 21 "ftp://$FTP_HOST"
+          open --env-password -p 21 -u "$user" "$host"
           mirror --reverse --exclude-glob index.html build/ ./
           put build/index.html -o index.html
           bye
