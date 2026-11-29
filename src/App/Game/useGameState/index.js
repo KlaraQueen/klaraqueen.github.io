@@ -16,7 +16,7 @@ const fastMoveIntervalMs = 180;
 const speedBoostMultiplier = 3;
 const savedGameProgressStorageKey = "sushi-conveyor.saved-game-progress";
 
-function readSavedProgress() {
+export function readSavedProgress() {
   try {
     const savedProgress = window.localStorage.getItem(
       savedGameProgressStorageKey,
@@ -47,18 +47,24 @@ function saveProgress(round, coins, score) {
       savedGameProgressStorageKey,
       JSON.stringify({ round, coins, score }),
     );
-  } catch {}
+  } catch {
+    // The current round can continue without local storage.
+  }
 }
 
-function createSavedGameState() {
-  const { round, coins, score } = readSavedProgress();
-  return createRoundState(round, coins, score);
+function createSavedGameState(initialProgress) {
+  const { round, coins, score } = initialProgress ?? readSavedProgress();
+  return createRoundState(hasLevel(round) ? round : 1, coins, score);
 }
 
-export default function useGameState(paused = false, watchRoundAd) {
+export default function useGameState(
+  paused = false,
+  watchRoundAd,
+  initialProgress,
+) {
   const [state, dispatch] = useReducer(
     gameReducer,
-    undefined,
+    initialProgress,
     createSavedGameState,
   );
   const [roundAdPending, setRoundAdPending] = useState(false);
@@ -122,9 +128,7 @@ export default function useGameState(paused = false, watchRoundAd) {
       const seconds = Math.ceil(remainingMs / 1000);
       setSpeedBoostSeconds(seconds);
 
-      if (clockPaused) {
-        return;
-      }
+      if (clockPaused) return;
 
       if (remainingMs === 0) {
         dispatch({ type: "endSpeedBoost", now });
@@ -143,17 +147,15 @@ export default function useGameState(paused = false, watchRoundAd) {
   }, [clockPaused, readGameTime, speedBoostUntil]);
 
   useEffect(() => {
-    saveCoinWallet(coins);
-  }, [coins]);
+    if (!initialProgress) saveCoinWallet(coins);
+  }, [coins, initialProgress]);
 
   useEffect(() => {
-    saveProgress(round, coins, score);
-  }, [coins, round, score]);
+    if (!initialProgress) saveProgress(round, coins, score);
+  }, [coins, initialProgress, round, score]);
 
   useEffect(() => {
-    if (clockPaused || roundComplete) {
-      return;
-    }
+    if (clockPaused || roundComplete) return;
 
     const timerId = window.setInterval(() => {
       dispatch({
@@ -169,9 +171,7 @@ export default function useGameState(paused = false, watchRoundAd) {
   useEffect(() => {
     const nextRound = round + 1;
 
-    if (paused || gameOver || !roundComplete || !hasLevel(nextRound)) {
-      return;
-    }
+    if (paused || gameOver || !roundComplete || !hasLevel(nextRound)) return;
 
     function startNextRound() {
       dispatch({

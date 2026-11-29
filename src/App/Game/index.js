@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { Capacitor } from "@capacitor/core";
+import CloudSave from "./CloudSave";
 import Customer from "./Customer";
 import CustomerProgress from "./Customer/Progress";
 import Feeder from "./Feeder";
@@ -58,7 +59,7 @@ function menuButton(label, onClick) {
   );
 }
 
-export default function Game() {
+function Game({ initialProgress, renderCloudSave }) {
   const gameRef = useRef(null);
   const pauseDialogRef = useRef(null);
   const rewardAdInProgress = useRef(false);
@@ -68,7 +69,9 @@ export default function Game() {
   const [menuPage, setMenuPage] = useState(null);
   const [rewardAdBusy, setRewardAdBusy] = useState(false);
   const [rewardAdMessage, setRewardAdMessage] = useState("");
-  const [leaderboard, setLeaderboard] = useState(readLeaderboard);
+  const [leaderboard, setLeaderboard] = useState(() =>
+    initialProgress ? [] : readLeaderboard(),
+  );
 
   const menuOpen = menuPage !== null;
   const paused = hammerRound !== null || menuOpen || rewardAdBusy;
@@ -97,7 +100,7 @@ export default function Game() {
     continueAfterReward,
     rewardCoins,
     restartRound,
-  } = useGameState(paused, watchRoundAd);
+  } = useGameState(paused, watchRoundAd, initialProgress);
 
   const animationsPaused = paused || roundAdPending;
   useGameAnimationPause(gameRef, animationsPaused);
@@ -116,7 +119,7 @@ export default function Game() {
     return () => window.clearTimeout(rewardMessageTimer.current);
   }, []);
 
-  const bestScore = useBestScore(score);
+  const bestScore = useBestScore(score, initialProgress?.bestScore);
   const hintedFeederIndex = useTutorial({ belt, deliveries, feeders, orders });
   const hammerActive =
     !gameOver && hammerRound === round && coins >= hammerCost;
@@ -198,7 +201,7 @@ export default function Game() {
   }
 
   function handleRestart() {
-    if (score > 0) {
+    if (!initialProgress && score > 0) {
       const scores = [...leaderboard, score]
         .sort((first, second) => second - first)
         .slice(0, 5);
@@ -282,6 +285,7 @@ export default function Game() {
   return createElement(
     Fragment,
     null,
+    renderCloudSave?.({ round, coins, score, bestScore }),
     createElement(
       GameLayout,
       {
@@ -390,4 +394,8 @@ export default function Game() {
         })
       : null,
   );
+}
+
+export default function SushiConveyor() {
+  return createElement(CloudSave, { Game });
 }

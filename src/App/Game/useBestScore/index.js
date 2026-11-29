@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 const storageKey = "sushi-conveyor.best-score";
 
-function readBestScore() {
+export function readBestScore() {
   try {
     const score = Number(window.localStorage.getItem(storageKey));
 
@@ -12,23 +12,26 @@ function readBestScore() {
   }
 }
 
-export default function useBestScore(coins) {
-  const [savedBest, setSavedBest] = useState(readBestScore);
-  const bestScore = Math.max(savedBest, coins);
+export default function useBestScore(score, cloudBestScore) {
+  const useLocalStorage = cloudBestScore === undefined;
+  const [savedBest, setSavedBest] = useState(
+    () => cloudBestScore ?? readBestScore(),
+  );
+  const bestScore = Math.max(savedBest, score);
 
   useEffect(() => {
-    if (bestScore <= savedBest) {
-      return;
-    }
+    if (bestScore <= savedBest) return;
 
     setSavedBest(bestScore);
 
-    try {
-      window.localStorage.setItem(storageKey, String(bestScore));
-    } catch {
-      // Jeśli zapis jest niedostępny, rekord działa do zamknięcia gry.
+    if (useLocalStorage) {
+      try {
+        window.localStorage.setItem(storageKey, String(bestScore));
+      } catch {
+        // Rekord pozostaje dostępny w bieżącej sesji.
+      }
     }
-  }, [bestScore, savedBest]);
+  }, [bestScore, savedBest, useLocalStorage]);
 
   return bestScore;
 }
