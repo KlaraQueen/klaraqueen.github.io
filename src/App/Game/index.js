@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import CloudSave from "./CloudSave";
 import Customer from "./Customer";
@@ -14,6 +14,7 @@ import MoreGames from "./MoreGames";
 import PlateDelivery from "./PlateDelivery";
 import Tutorial from "./Tutorial";
 import useTutorial from "./Tutorial/useTutorial";
+import useAutosave from "./CloudSave/useAutosave";
 import {
   CustomerBoard,
   PauseDialog,
@@ -52,7 +53,7 @@ function menuButton(label, onClick) {
   );
 }
 
-function Game({ initialProgress, renderCloudSave }) {
+function Game({ initialProgress, autosave }) {
   const gameRef = useRef(null);
   const pauseDialogRef = useRef(null);
   const rewardAdInProgress = useRef(false);
@@ -113,6 +114,7 @@ function Game({ initialProgress, renderCloudSave }) {
   }, []);
 
   const bestScore = useBestScore(score, initialProgress?.bestScore);
+  const saveStatus = useAutosave(autosave, round, coins, score, bestScore);
   const hintedFeederIndex = useTutorial({ belt, deliveries, feeders, orders });
   const hammerActive =
     !gameOver && hammerRound === round && coins >= hammerCost;
@@ -260,10 +262,21 @@ function Game({ initialProgress, renderCloudSave }) {
             menuButton("Play again", () => setMenuPage("restart")),
             menuButton("More games", () => setMenuPage("games")),
             menuButton("Leaderboard", () => setMenuPage("leaderboard")),
-            renderCloudSave && (
-              <Fragment key="cloud-save">
-                {renderCloudSave({ round, coins, score, bestScore })}
-              </Fragment>
+            saveStatus === "saving" && (
+              <p key="autosave-status" role="status">
+                Zapisywanie postępu…
+              </p>
+            ),
+            saveStatus === "error" && (
+              <p key="autosave-error" role="alert">
+                Nie udało się zapisać postępu. Gra spróbuje ponownie.
+              </p>
+            ),
+            saveStatus === "conflict" && (
+              <p key="autosave-conflict" role="alert">
+                Zapis zmienił się w innej karcie lub na innym urządzeniu.
+                Odśwież grę, aby go wczytać.
+              </p>
             ),
           ],
         };
@@ -390,5 +403,9 @@ function Game({ initialProgress, renderCloudSave }) {
 }
 
 export default function SushiConveyor() {
+  if (Capacitor.isNativePlatform()) {
+    return <Game />;
+  }
+
   return <CloudSave Game={Game} />;
 }
