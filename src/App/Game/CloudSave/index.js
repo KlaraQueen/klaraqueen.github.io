@@ -72,33 +72,18 @@ function AccountGame({ Game, uid }) {
 }
 
 export default function CloudSave({ Game }) {
-  const { ready, uid, failed } = useCloudSession();
+  const { ready, uid } = useCloudSession();
 
   if (!ready) {
     return (
       <SavePanel>
-        <p role="status">Sprawdzanie sesji…</p>
-      </SavePanel>
-    );
-  }
-
-  if (failed) {
-    return (
-      <SavePanel>
-        <p role="alert">Nie udało się sprawdzić sesji. Odśwież grę.</p>
+        <p role="status">Wczytywanie gry…</p>
       </SavePanel>
     );
   }
 
   if (!uid) {
-    return (
-      <SavePanel>
-        <p>Zaloguj się w GameVibe, aby zagrać z zapisem na koncie.</p>
-        <a href="/" target="_top">
-          Przejdź do GameVibe
-        </a>
-      </SavePanel>
-    );
+    return <Game />;
   }
 
   return <AccountGame key={uid} Game={Game} uid={uid} />;
