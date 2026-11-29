@@ -1,11 +1,4 @@
-import {
-  createElement,
-  Fragment,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import CloudSave from "./CloudSave";
 import Customer from "./Customer";
@@ -52,10 +45,10 @@ function readLeaderboard() {
 }
 
 function menuButton(label, onClick) {
-  return createElement(
-    PauseMenuButton,
-    { key: label, type: "button", onClick },
-    label,
+  return (
+    <PauseMenuButton key={label} type="button" onClick={onClick}>
+      {label}
+    </PauseMenuButton>
   );
 }
 
@@ -211,7 +204,7 @@ function Game({ initialProgress, renderCloudSave }) {
       try {
         window.localStorage.setItem(leaderboardKey, JSON.stringify(scores));
       } catch {
-        // Keep the scores available in memory if storage is unavailable.
+        // The scores remain available in memory for this session.
       }
     }
 
@@ -236,7 +229,7 @@ function Game({ initialProgress, renderCloudSave }) {
         return {
           title: "More games",
           content: [
-            createElement(MoreGames, { key: "more-games" }),
+            <MoreGames key="more-games" />,
             menuButton("Back", () => setMenuPage("main")),
           ],
         };
@@ -245,29 +238,21 @@ function Game({ initialProgress, renderCloudSave }) {
         return {
           title: "Local leaderboard",
           content: [
-            createElement(
-              "p",
-              { key: "current", style: { margin: 0, textAlign: "center" } },
-              `Current run: ${score}`,
+            <p key="current">Current run: {score}</p>,
+            leaderboard.length > 0 ? (
+              <ol key="scores">
+                {leaderboard.map((savedScore, index) => (
+                  <li key={index}>{savedScore}</li>
+                ))}
+              </ol>
+            ) : (
+              <p key="empty">Your score is saved when you start a new game.</p>
             ),
-            leaderboard.length > 0
-              ? createElement(
-                  "ol",
-                  { key: "scores", style: { margin: "0.5rem 0" } },
-                  leaderboard.map((savedScore, index) =>
-                    createElement("li", { key: index }, savedScore),
-                  ),
-                )
-              : createElement(
-                  "p",
-                  { key: "empty", style: { margin: 0, textAlign: "center" } },
-                  "Your score is saved when you start a new game.",
-                ),
             menuButton("Back", () => setMenuPage("main")),
           ],
         };
 
-      default:
+      case "main":
         return {
           title: "Game paused",
           content: [
@@ -275,127 +260,135 @@ function Game({ initialProgress, renderCloudSave }) {
             menuButton("Play again", () => setMenuPage("restart")),
             menuButton("More games", () => setMenuPage("games")),
             menuButton("Leaderboard", () => setMenuPage("leaderboard")),
+            renderCloudSave && (
+              <Fragment key="cloud-save">
+                {renderCloudSave({ round, coins, score, bestScore })}
+              </Fragment>
+            ),
           ],
         };
+
+      default:
+        return { title: "Game paused", content: null };
     }
   }
 
   const menu = renderMenu();
 
-  return createElement(
-    Fragment,
-    null,
-    renderCloudSave?.({ round, coins, score, bestScore }),
-    createElement(
-      GameLayout,
-      {
-        ref: gameRef,
-        inert: gameOver || roundAdPending ? true : undefined,
-        "aria-label": "Sushi Conveyor",
-        "data-sushi-game": true,
-      },
-      createElement(GameHud, {
-        round,
-        coins,
-        bestScore,
-        runCoins: score,
-        hammerActive,
-        onHammerToggle: toggleHammer,
-        onSpeedBoost: activateSpeedBoost,
-        speedBoostSeconds,
-        speedBoostBlocked: paused,
-        onRewardCoins: handleRewardCoins,
-        rewardAdBusy,
-        rewardAdMessage,
-        onOpenMenu: () => setMenuPage("main"),
-        menuOpen,
-      }),
-      createElement(
-        CustomerBoard,
-        null,
-        createElement(MainBelt, {
-          sushiBySlot: belt,
-          beltStep,
-          loadingQueue,
-          moveIntervalMs,
-          hammerActive,
-          onHammerSlotSelect: selectHammerSlot,
-        }),
-        orders.map(({ slot, type, quantity, portraitIndex, departing }) =>
-          createElement(Customer, {
-            key: slot,
-            slot,
-            portraitIndex,
-            type,
-            quantity,
-            departing,
-          }),
-        ),
-      ),
-      createElement(
-        Tutorial,
-        { showHint: showFeederHint },
-        createElement(CustomerProgress, { servedCustomers, totalCustomers }),
-      ),
-      createElement(
-        FeederCounter,
-        null,
-        feeders.map((sushiTypes, feederIndex) =>
-          createElement(Feeder, {
-            key: feederIndex,
-            sushiTypes,
-            showTutorialHint:
-              showFeederHint && feederIndex === hintedFeederIndex,
-            onLoad: () => loadFromFeeder(feederIndex),
-          }),
-        ),
-      ),
-      gameOver
-        ? null
-        : deliveries.map(
-            ({ id, type, fromSlot, cornerSlot, moveMs, travelMs }) =>
-              createElement(PlateDelivery, {
-                key: id,
-                id,
-                gameRef,
-                type,
-                fromSlot,
-                cornerSlot,
-                moveMs,
-                travelMs,
-                paused: animationsPaused,
-                onArrive: finishDelivery,
-              }),
-          ),
-    ),
-    createElement(
-      PauseDialog,
-      {
-        id: "game-pause-menu",
-        ref: pauseDialogRef,
-        "aria-labelledby": "game-pause-title",
-        onCancel: (event) => {
+  return (
+    <>
+      <GameLayout
+        ref={gameRef}
+        inert={gameOver || roundAdPending ? true : undefined}
+        aria-label="Sushi Conveyor"
+        data-sushi-game
+      >
+        <GameHud
+          round={round}
+          coins={coins}
+          bestScore={bestScore}
+          runCoins={score}
+          hammerActive={hammerActive}
+          onHammerToggle={toggleHammer}
+          onSpeedBoost={activateSpeedBoost}
+          speedBoostSeconds={speedBoostSeconds}
+          speedBoostBlocked={paused}
+          onRewardCoins={handleRewardCoins}
+          rewardAdBusy={rewardAdBusy}
+          rewardAdMessage={rewardAdMessage}
+          onOpenMenu={() => setMenuPage("main")}
+          menuOpen={menuOpen}
+        />
+
+        <CustomerBoard>
+          <MainBelt
+            sushiBySlot={belt}
+            beltStep={beltStep}
+            loadingQueue={loadingQueue}
+            moveIntervalMs={moveIntervalMs}
+            hammerActive={hammerActive}
+            onHammerSlotSelect={selectHammerSlot}
+          />
+
+          {orders.map(({ slot, type, quantity, portraitIndex, departing }) => (
+            <Customer
+              key={slot}
+              slot={slot}
+              portraitIndex={portraitIndex}
+              type={type}
+              quantity={quantity}
+              departing={departing}
+            />
+          ))}
+        </CustomerBoard>
+
+        <Tutorial showHint={showFeederHint}>
+          <CustomerProgress
+            servedCustomers={servedCustomers}
+            totalCustomers={totalCustomers}
+          />
+        </Tutorial>
+
+        <FeederCounter>
+          {feeders.map((sushiTypes, feederIndex) => (
+            <Feeder
+              key={feederIndex}
+              sushiTypes={sushiTypes}
+              showTutorialHint={
+                showFeederHint && feederIndex === hintedFeederIndex
+              }
+              onLoad={() => loadFromFeeder(feederIndex)}
+            />
+          ))}
+        </FeederCounter>
+
+        {!gameOver &&
+          deliveries.map(
+            ({ id, type, fromSlot, cornerSlot, moveMs, travelMs }) => (
+              <PlateDelivery
+                key={id}
+                id={id}
+                gameRef={gameRef}
+                type={type}
+                fromSlot={fromSlot}
+                cornerSlot={cornerSlot}
+                moveMs={moveMs}
+                travelMs={travelMs}
+                paused={animationsPaused}
+                onArrive={finishDelivery}
+              />
+            ),
+          )}
+      </GameLayout>
+
+      <PauseDialog
+        id="game-pause-menu"
+        ref={pauseDialogRef}
+        aria-labelledby="game-pause-title"
+        onCancel={(event) => {
           event.preventDefault();
           setMenuPage(menuPage === "main" ? null : "main");
-        },
-      },
-      createElement(PauseMenuTitle, { id: "game-pause-title" }, menu.title),
-      menu.content,
-    ),
-    gameOver
-      ? createElement(GameOver, {
-          round,
-          coins,
-          score,
-          onContinue: handleContinue,
-          onReward: handleReward,
-          onTestAd: testAdsEnabled ? handleReward : undefined,
-          onRestart: handleRestart,
-        })
-      : null,
+        }}
+      >
+        <PauseMenuTitle id="game-pause-title">{menu.title}</PauseMenuTitle>
+        {menu.content}
+      </PauseDialog>
+
+      {gameOver && (
+        <GameOver
+          round={round}
+          coins={coins}
+          score={score}
+          onContinue={handleContinue}
+          onReward={handleReward}
+          onTestAd={testAdsEnabled ? handleReward : undefined}
+          onRestart={handleRestart}
+        />
+      )}
+    </>
   );
 }
 
 export default function SushiConveyor() {
-  return createElement(CloudSave, { Game });
+  return <CloudSave Game={Game} />;
 }
